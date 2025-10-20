@@ -1,0 +1,206 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+class MicroParticle:
+    def __init__(self, position, velocity, radius, mass, id=0):
+        self.position = np.array(position, dtype=float)
+        self.velocity = np.array(velocity, dtype=float)
+        self.radius = radius
+        self.mass = mass
+        self.id = id
+        self.force = np.zeros(2)
+    
+    def __str__(self):
+        return f"Particle {self.id}: pos={self.position}, vel={self.velocity}"
+
+class ViscousMediumSimulator:
+    def __init__(self, viscosity, density, dt=1e-6):
+        self.viscosity = viscosity  # Вязкость среды [Па·с]
+        self.density = density      # Плотность среды [кг/м³]
+        self.dt = dt                # Шаг по времени [с]
+        self.particles = []
+        self.time = 0.0
+        
+    def add_particle(self, particle):
+        self.particles.append(particle)
+    
+    def calculate_drag_force(self, particle):
+        """Рассчитывает силу Стокса для сферы в вязкой среде"""
+        # Коэффициент сопротивления для малых чисел Рейнольдса
+        drag_coefficient = 6 * np.pi * self.viscosity * particle.radius
+        drag_force = -drag_coefficient * particle.velocity
+        return drag_force
+    
+    def check_collision(self, p1, p2):
+        """Проверяет столкновение двух частиц"""
+        r_vec = p2.position - p1.position
+        distance = np.linalg.norm(r_vec)
+        min_distance = p1.radius + p2.radius
+        return distance <= min_distance, r_vec, distance
+    
+    def handle_collision(self, p1, p2, r_vec, distance):
+        """Обрабатывает упругое столкновение двух частиц"""
+        # Нормализованный вектор направления
+        if distance == 0:
+            return
+            
+        n = r_vec / distance
+        
+        # Относительная скорость
+        v_rel = p1.velocity - p2.velocity
+        
+        # Скорость вдоль нормали
+        vn = np.dot(v_rel, n)
+        
+        # Если частицы удаляются друг от друга - столкновения нет
+        if vn > 0:
+            return
+        
+        # Импульс при упругом столкновении
+        reduced_mass = (p1.mass * p2.mass) / (p1.mass + p2.mass)
+        j = 2 * reduced_mass * vn
+        
+        # Изменение скоростей
+        impulse = j * n
+        p1.velocity -= impulse / p1.mass
+        p2.velocity += impulse / p2.mass
+        
+        # Коррекция позиций для предотвращения пересечения
+        overlap = (p1.radius + p2.radius) - distance
+        if overlap > 0:
+            correction = overlap * 0.5 * n
+            p1.position -= correction
+            p2.position += correction
+    
+    def calculate_forces(self):
+        """Рассчитывает все силы, действующие на частицы"""
+        for particle in self.particles:
+            # Сила вязкого трения (Стокс)
+            drag_force = self.calculate_drag_force(particle)
+            
+            # Случайная сила (броуновское движение)
+            # Для микрочастиц важно учитывать тепловые флуктуации
+            kT = 4.1e-21  # Энергия теплового движения при комнатной температуре [Дж]
+            gamma = 6 * np.pi * self.viscosity * particle.radius
+            D = kT / gamma  # Коэффициент диффузии
+            
+            random_force = np.sqrt(2 * gamma * kT / self.dt) * np.random.normal(0, 1, 2)
+            
+            particle.force = drag_force + random_force
+    
+    def integrate(self):
+        """Интегрирует уравнения движения"""
+        self.calculate_forces()
+        
+        for particle in self.particles:
+            # Уравнение движения: m·a = F_total
+            acceleration = particle.force / particle.mass
+            
+            # Интегрирование методом Верле
+            particle.position += particle.velocity * self.dt + 0.5 * acceleration * self.dt**2
+            
+            # Пересчет сил для нового положения
+            old_force = particle.force.copy()
+            self.calculate_forces()
+            new_acceleration = particle.force / particle.mass
+            
+            # Обновление скорости
+            particle.velocity += 0.5 * (acceleration + new_acceleration) * self.dt
+        
+        # Проверка столкновений
+
+for i in range(len(self.particles)):
+            for j in range(i + 1, len(self.particles)):
+                collision, r_vec, distance = self.check_collision(self.particles[i], self.particles[j])
+                if collision:
+                    self.handle_collision(self.particles[i], self.particles[j], r_vec, distance)
+        
+        self.time += self.dt
+    
+    def run_simulation(self, total_time, save_interval=100):
+        """Запускает симуляцию"""
+        steps = int(total_time / self.dt)
+        trajectory = {p.id: [] for p in self.particles}
+        
+        print("Запуск симуляции столкновения микрочастиц...")
+        print(f"Время: {total_time*1000:.1f} мс, Шагов: {steps}")
+        
+        for step in range(steps):
+            self.integrate()
+            
+            if step % save_interval == 0:
+                for particle in self.particles:
+                    trajectory[particle.id].append(particle.position.copy())
+            
+            if step % (steps // 10) == 0:
+                print(f"Прогресс: {step/steps*100:.1f}%")
+        
+        return trajectory
+
+# Параметры симуляции
+def main():
+    # Параметры среды (вода при 20°C)
+    viscosity = 1.0e-3  # Па·с
+    density = 1000      # кг/м³
+    
+    # Создание симулятора
+    simulator = ViscousMediumSimulator(viscosity, density, dt=1e-6)
+    
+    # Создание двух микрочастиц (радиус ~1 мкм)
+    particle1 = MicroParticle(
+        position=[0, 0],
+        velocity=[0.01, 0],  # Начальная скорость 1 см/с
+        radius=1e-6,         # 1 микрон
+        mass=4.2e-15,        # масса для плотности ~1000 кг/м³
+        id=1
+    )
+    
+    particle2 = MicroParticle(
+        position=[5e-6, 1e-6],  # На расстоянии 5 мкм
+        velocity=[-0.005, 0],   # Движется навстречу
+        radius=1e-6,
+        mass=4.2e-15,
+        id=2
+    )
+    
+    # Добавление частиц в симулятор
+    simulator.add_particle(particle1)
+    simulator.add_particle(particle2)
+    
+    # Запуск симуляции на 10 миллисекунд
+    trajectory = simulator.run_simulation(total_time=10e-3, save_interval=100)
+    
+    # Визуализация результатов
+    plt.figure(figsize=(10, 6))
+    
+    colors = ['red', 'blue']
+    for i, (particle_id, positions) in enumerate(trajectory.items()):
+        positions = np.array(positions)
+        plt.plot(positions[:, 0] * 1e6, positions[:, 1] * 1e6, 
+                color=colors[i], label=f'Частица {particle_id}', linewidth=2)
+        plt.scatter(positions[0, 0] * 1e6, positions[0, 1] * 1e6, 
+                   color=colors[i], s=100, marker='o')
+        plt.scatter(positions[-1, 0] * 1e6, positions[-1, 1] * 1e6, 
+                   color=colors[i], s=100, marker='s')
+    
+    plt.xlabel('X позиция (мкм)')
+    plt.ylabel('Y позиция (мкм)')
+    plt.title('Столкновение микрочастиц в вязкой среде')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.axis('equal')
+    plt.show()
+    
+    # Анализ результатов
+    print("\nАнализ результатов:")
+    final_positions = {pid: pos[-1] for pid, pos in trajectory.items()}
+    distance_final = np.linalg.norm(final_positions[1] - final_positions[2])
+    print(f"Конечное расстояние между частицами: {distance_final*1e6:.2f} мкм")
+    print(f"Минимальное расстояние для столкновения: {2e6:.2f} мкм")
+    
+    for particle in simulator.particles:
+        print(f"{particle}")
+        print(f"  Скорость после симуляции: {np.linalg.norm(particle.velocity):.4f} м/с")
+
+if name == "__main__":
+    main()
